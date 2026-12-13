@@ -1,6 +1,10 @@
 __pycache__
 
 # Paths
-paths.json
-music.youtube.com_cookies.txt
-*.mp3
+*
+
+
+!.gitignore
+!path.json
+!requirements.txt
+!bin/

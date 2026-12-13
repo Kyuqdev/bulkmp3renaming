@@ -1,8 +1,32 @@
-import os, eyed3, shutil
+import os, eyed3, shutil, json, subprocess
 from yt_dlp import YoutubeDL
+from yt_dlp.utils import DownloadError
 from mutagen.id3 import ID3
-import json
+from sys import executable
 from time import sleep
+
+
+def update_deno():
+    subprocess.run(
+        [
+            executable,
+            "-m",
+            "pip",
+            "install",
+            "-U",
+            "yt-dlp[default,deno]"
+        ],
+        check=True,
+        creationflags=subprocess.CREATE_NEW_CONSOLE
+    )
+
+
+def mp3_file_type(type_f) -> bool:
+    if type_f != ".mp3":
+        print(f"This command doesnt work with {type_f} extension!")
+        sleep(1)
+        return False
+    return True
 
 
 def rename_mp3(mp3file, replaced, replacement) -> str:
@@ -15,15 +39,16 @@ def clear_con() -> None:
     os.system('cls' if os.name == 'nt' else 'clear')
 
 
-def hasfiles(a) -> bool:
+def has_files(a) -> bool:
     if len(a) > 0:
         return True
     else:
-        input("This function requires mp3 files to be present!")
+        input("This command requires files to be present!")
+        sleep(1)
         return False
 
 
-def isint(element: any) -> bool:
+def is_int(element: any) -> bool:
     if element is None:
         return False
     try:
@@ -33,15 +58,16 @@ def isint(element: any) -> bool:
         return False
 
 
-def listit(x) -> None:
+def list_it(x) -> None:
     if len(x) != 0:
         for i in range(len(x)):
             print(i+1, x[i])
     else:
         print("List is empty!")
+        sleep(1)
 
 
-mp3_list = []
+file_list = []
 
 jsonfile = "paths.json" if os.path.isfile("paths.json") else "path.json"
 
@@ -55,52 +81,70 @@ with open(jsonfile, "r", encoding="utf-8") as file:
         if i.endswith("/") and i != "/":
             os.makedirs(settings[i], exist_ok=True)
 
-modetext = """Console commands:
-            h - shows this command list
-            ls - list mp3 files
-            rm - remove all mp3 files
+type_of_files = ".mp3"
+
+modetext = f"""Console commands:
+            h | help - shows this command list
+            ls - list {type_of_files} files
+            rm - remove all {type_of_files} files
             download - downloads a yt playlist with a link;
             rename - replaces parts of file names with other parts;
             randrem - removes random letters from the file names;
-            meta - accesses metadata of mp3s;
-            tag - adds shortened album name tag to the mp3 name ;
+            meta - accesses metadata of {type_of_files} files;
+            tag - adds shortened album name tag to the {type_of_files} name;
             place - puts music into folders set in 'path.json';
-            exit - exits the program
+            filetype - changes the file type that you want to process (experimental and only works with randrem rn);
+            exit | quit - exits the program
             """
-
-reload = True
 
 os.chdir(os.getcwd())
 
-while True:
-    if reload:
-        mp3_list = sorted([i for i in os.listdir(os.getcwd()) if i.endswith(".mp3")], key=os.path.getctime)
 
-    userCommand = input().lower().split(" ")
+def reload() -> None:
+    global file_list
+    file_list = sorted([i for i in os.listdir(os.getcwd()) if i.endswith(type_of_files)], key=os.path.getctime)
+
+
+while True:
+    userCommand = input().split(" ")
+    userCommand[0] = userCommand[0].lower()
     match userCommand[0]:
         case "h" | "help":
-            reload = False
             print(modetext)
+            print("Press any key to continue")
+            input()
 
         case "ls":
-            reload = False
-            listit(mp3_list)
-            sleep(round(len(mp3_list)/5, 0))
+            reload()
+            list_it(file_list)
+            sleep(round(len(file_list)/2, 0))
 
         case "rm":
-            reload = True
-            for i in mp3_list:
-                os.remove(i)
-                print(i, "removed.")
-            try:
-                if userCommand[1] == "-rf" and userCommand[2] == "--no-preserve-root":
-                    print("This isnt linux but okay, deleted all mp3s")
-            except IndexError:
-                print("All mp3s removed")
-            sleep(3)
+            reload()
+
+            if "-rf --no-preserve-root" in userCommand:
+                rm_text = f"This isn't a linux terminal but okay, deleted all {type_of_files}"
+            elif "-1kb" in userCommand:
+                rm_text = f"Removed < 2 bit {type_of_files} files"
+            else:
+                rm_text = f"All {type_of_files} files removed"
+
+            if len(userCommand) == 1:
+                for i in file_list:
+                    os.remove(i)
+                    print(i, "removed.")
+            else:
+                match userCommand[1]:
+                    case "-1kb":
+                        for i in file_list:
+                            if os.path.getsize(i) < 2000:
+                                os.remove(i)
+                                print(i, "removed.")
+            print(rm_text)
+            sleep(2)
 
         case "download":
-            reload = True
+            reload()
             opts = {
                 "outputmpl": settings["InitMp3Dir"] + "%(title)s.%(ext)s",
                 "cookiefile": settings["Cookies"],
@@ -123,14 +167,33 @@ while True:
                 ],
                 "verbse": True,
             }
-            link = input("Album link:")
-            link.replace("music", "www")
+            if len(userCommand) == 1:
+                link = input("Album link:")
+            else:
+                print(userCommand[1])
+                link = userCommand[1]
+
             with YoutubeDL(opts) as ydl:
-                ydl.download(link)
+                try:
+                    ydl.download(link)
+                    clear_con()
+                    print("Successfully downloaded!")
+                    sleep(1)
+                except DownloadError as e:
+                    print("Something went wrong: ", e)
+                    print("This may be an error of outdated deno or yt-dlp")
+                    if input("Update yt-dlp and deno? (y/n)").lower() == "y":
+                        update_deno()
+                        print("Successfully updated deno!")
+                        sleep(1)
+                    else:
+                        print("okay fix it by yourself smartass")
+                        sleep(1)
 
         case "rename":
-            reload = True
-            if not hasfiles(mp3_list): continue
+            reload()
+            if not has_files(file_list): continue
+
             clear_con()
             replace_old = []
             replace_new = []
@@ -159,18 +222,21 @@ while True:
 
             clear_con()
 
-            for i in range(len(mp3_list)):
+            for i in range(len(file_list)):
                 for rem in range(len(replace_old)):
-                    mp3_list[i] = rename_mp3(mp3_list[i], replace_old[rem], replace_new[rem])
-                    print(f"{i + 1}/{len(mp3_list)} renamed ({int((i + 1) / len(mp3_list) * 100)}%)")
+                    file_list[i] = rename_mp3(file_list[i], replace_old[rem], replace_new[rem])
+                    print(f"{i + 1}/{len(file_list)} renamed ({int((i + 1) / len(file_list) * 100)}%)")
+            print("Successfully renamed!")
+            sleep(1)
 
         case "randrem":
-            reload = True
+            reload()
+
             if input("Remove gibberish letters between [ and ] ? ( n to cancel )") != "n":
-                for i in range(len(mp3_list)):
+                for i in range(len(file_list)):
                     delettered = ""
                     random_letters = False
-                    for letter in mp3_list[i]:
+                    for letter in file_list[i]:
 
                         if letter == "[" or random_letters:
                             random_letters = True
@@ -180,15 +246,17 @@ while True:
                             random_letters = False
                             break
                     print(delettered)
-                    mp3_list[i] = rename_mp3(mp3_list[i], delettered, "")
-                    mp3_list[i] = rename_mp3(mp3_list[i], " .mp3", ".mp3")
-            else:
-                pass
+                    file_list[i] = rename_mp3(file_list[i], delettered, "")
+                    file_list[i] = rename_mp3(file_list[i], " " + type_of_files, type_of_files)
+                print("Successfully randrem-ed!")
+                sleep(1)
 
         case "meta":
-            reload = False
-            if not hasfiles(mp3_list): continue
-            listit(mp3_list)
+            reload()
+            if not has_files(file_list): continue
+            if not mp3_file_type(type_of_files): continue
+
+            list_it(file_list)
             artist_set = input("Artist:")
             album_set = input("Album:")
             release_set = input("Release year:")
@@ -200,37 +268,41 @@ while True:
                     break
                 elif add == '' and len(skip_over) < 1:
                     break
-                elif not isint(add):
+                elif not is_int(add):
                     print("Track to skip needs to be an integer!")
                 else:
                     skip_over.append(int(add))
                     print(f"Current skip list: {skip_over}")
-            # tracklist = [tracknum for tracknum in range(len(mp3_list)) if tracknum+1 not in skip_over]
+            # tracklist = [tracknum for tracknum in range(len(file_list)) if tracknum+1 not in skip_over]
 
             tracklist = []
-            # print(list(range(len(mp3_list))))
-            for tracknum in range(len(mp3_list) + len(skip_over)):
+            # print(list(range(len(file_list))))
+            for tracknum in range(len(file_list) + len(skip_over)):
                 if tracknum + 1 not in skip_over:
                     tracklist.append(tracknum + 1)
-            while len(tracklist) < len(mp3_list):
+            while len(tracklist) < len(file_list):
                 tracklist.append(tracklist[-1] + 1)
-            for i in range(len(mp3_list)):
-                mtgn = ID3(mp3_list[i])
+            for i in range(len(file_list)):
+                mtgn = ID3(file_list[i])
                 mtgn.delete()
                 mtgn.save()
 
-                song = eyed3.load(mp3_list[i])
-                song.tag.title = mp3_list[i].replace('.mp3', '')
+                song = eyed3.load(file_list[i])
+                song.tag.title = file_list[i].replace('.mp3', '')
                 song.tag.artist, song.tag.album_artist = artist_set, artist_set
                 song.tag.album = album_set
                 song.tag.release_date, song.tag.original_release_date = release_set, release_set
                 song.tag.track_num = tracklist[i]
                 song.tag.save()
+            print("Successfully added metadata!")
+            sleep(1)
 
         case "tag":
-            reload = True
-            if not hasfiles(mp3_list): continue
-            albname = eyed3.load(mp3_list[0]).tag.album.replace("/", " ").replace("_", " ").split(" ")
+            reload()
+            if not has_files(file_list): continue
+            if not mp3_file_type(type_of_files): continue
+
+            albname = eyed3.load(file_list[0]).tag.album.replace("/", " ").replace("_", " ").split(" ")
             albtag = input("Override albtag? ( input other than " " or 'n' becomes the album tag )")
             if albtag == "n" or albtag == "":
                 albtag = "("
@@ -245,33 +317,56 @@ while True:
                 pass
             print(albtag)
 
-            for i in range(len(mp3_list)):
-                os.rename(mp3_list[i], f"{mp3_list[i][:-4]} {albtag}.mp3")
+            for i in range(len(file_list)):
+                os.rename(file_list[i], f"{file_list[i][:-4]} {albtag}.mp3")
 
             print("Successfully album tagged!")
-            sleep(2)
+            sleep(1)
 
         case "place":
-            reload = True
-            if not hasfiles(mp3_list): continue
-            for i in mp3_list:
+            reload()
+            if not has_files(file_list): continue
+
+            for i in file_list:
                 song = eyed3.load(i)
-                to_where = settings["Mp3s"] + song.tag.artist + "/" + song.tag.album
-                os.makedirs(to_where, exist_ok=True)
-                shutil.copy2(i, to_where)
-                shutil.move(i, settings["Temporary"])
+                if song.tag.artist:
+                    songart = song.tag.artist
+                    songalb = song.tag.album
+
+                    for f in ["|", "/", "\\", ">", "<", '"', ":", "?", "*"]:
+                        if f in songart:
+                            songart = songart.replace(f, "")
+                        if f in songalb:
+                            songalb = songalb.replace(f, "")
+
+                    to_where = settings["Mp3s"] + songart + "/" + songalb
+                    os.makedirs(to_where, exist_ok=True)
+                    shutil.copy2(i, to_where)
+                    shutil.move(i, settings["Temporary"])
+                else:
+                    print("Moving file to sending folder only, the song doesnt have metadata!")
+                    shutil.move(i, settings["Temporary"])
+
                 print("Moved " + i + "...")
             print("Successfully moved all mp3s!")
             sleep(2)
 
-        case "exit":
-            print("shoutout for using my program yo its public now yo")
+        case "filetype":
+            if len(userCommand) == 1:
+                type_of_files = input("What new filetype to set? (ex: '.mp3', '.webm', 'mp4'")
+            else:
+                type_of_files = userCommand[1]
+            print("Filetype changed successfully to " + type_of_files)
+            reload()
             sleep(1)
+
+        case "exit" | "quit":
+            print("shoutout for using my program yo its public now yo")
+            sleep(2)
             break
 
         case _:
-            reload = False
-            print("No such command! Use 'h' or 'help' to see all usable commands!")
+            print(f"{userCommand} isn't a valid command! Use 'h' or 'help' to see all usable commands.")
             sleep(2)
 
     clear_con()
